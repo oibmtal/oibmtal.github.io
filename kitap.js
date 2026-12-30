@@ -25,10 +25,30 @@
     var f = oge('iframe', 'position:absolute;inset:0;width:100%;height:100%;border:0'); f.title = baslik; f.src = adres; f.setAttribute('allowfullscreen', '');
     alan.append(f); kutu.append(ust, alan); document.body.append(kutu); geri.focus();
   }
+  // EBA sunucusu dosyanın buradan indirilmesine izin verir; ilerleme uygulamaya bildirilir
+  async function indir(kime, kaynak, m) {
+    var de = function (x) { x.tur = 'kitap-pdf'; x.no = m.no; kime.postMessage(x, kaynak); };
+    try {
+      if (!/^https:\/\/([a-z0-9-]+\.)*eba\.gov\.tr\//i.test(String(m.adres))) throw 0;
+      var r = await fetch(m.adres, { credentials: 'omit' }); if (!r.ok) throw 0;
+      var boy = Number(r.headers.get('content-length')) || 0, o = r.body.getReader(), parca = [], alinan = 0, son = 0;
+      for (;;) {
+        var p = await o.read(); if (p.done) break;
+        parca.push(p.value); alinan += p.value.length;
+        if (Date.now() - son > 300) { son = Date.now(); de({ islem: 'ilerleme', durum: boy ? '%' + Math.min(100, Math.floor(alinan * 100 / boy)) : Math.round(alinan / 1e6) + ' MB' }); }
+      }
+      var ilk = new Uint8Array(await new Blob(parca).slice(0, 5).arrayBuffer()); if (String.fromCharCode.apply(null, ilk) !== '%PDF-') throw 0;
+      var adres = URL.createObjectURL(new Blob(parca, { type: 'application/pdf' })), a = document.createElement('a');
+      a.href = adres; a.download = String(m.ad || 'Kitap').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 120) + '.pdf';
+      document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(adres); }, 60000);
+      de({ islem: 'indi' });
+    } catch (h) { de({ islem: 'inmedi' }); }
+  }
   addEventListener('message', function (e) {
     var m = e.data;
     if (!m || m.tur !== 'kitap-pdf' || !IZINLI_UYGULAMA.test(e.origin)) return;
-    if (m.islem === 'sor') return e.source.postMessage({ tur: 'kitap-pdf', islem: 'hazir' }, e.origin);
+    if (m.islem === 'sor') return e.source.postMessage({ tur: 'kitap-pdf', islem: 'hazir', indir: true }, e.origin);
+    if (m.islem === 'indir') return indir(e.source, e.origin, m);
     if (m.islem === 'kapat') return kapat(false);
     if (m.islem === 'ac') {
       if (!IZINLI_ADRES.test(String(m.adres))) return e.source.postMessage({ tur: 'kitap-pdf', islem: 'red' }, e.origin);
