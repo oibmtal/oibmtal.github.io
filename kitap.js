@@ -30,7 +30,8 @@
     var de = function (x) { x.tur = 'kitap-pdf'; x.no = m.no; kime.postMessage(x, kaynak); };
     try {
       if (!/^https:\/\/([a-z0-9-]+\.)*eba\.gov\.tr\//i.test(String(m.adres))) throw 0;
-      var r = await fetch(m.adres, { credentials: 'omit' }); if (!r.ok) throw 0;
+      // EBA'nın ara sunucusu, dosyanın izin başlığı olmayan kopyasını saklayabiliyor; bu ek, izinli kopyayı getirir
+      var r = await fetch(m.adres + (m.adres.indexOf('?') < 0 ? '?' : '&') + 'indir=' + location.hostname, { credentials: 'omit' }); if (!r.ok) throw 0;
       var boy = Number(r.headers.get('content-length')) || 0, o = r.body.getReader(), parca = [], alinan = 0, son = 0;
       for (;;) {
         var p = await o.read(); if (p.done) break;
